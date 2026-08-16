@@ -19,8 +19,6 @@ import (
 
 const (
 	defaultRoundTimeSeconds = 115
-	windowSeconds           = 10
-	sampleInterval          = time.Second
 )
 
 const (
@@ -33,11 +31,19 @@ const (
 
 // Analyze parses one CS2 demo and returns the normalized match document.
 func Analyze(path string) (model.Match, error) {
+	return AnalyzeWithOptions(path, DefaultOptions())
+}
+
+// AnalyzeWithOptions parses one CS2 demo with caller-selected timeline options.
+func AnalyzeWithOptions(path string, options Options) (model.Match, error) {
 	if strings.TrimSpace(path) == "" {
 		return model.Match{}, fmt.Errorf("demo path is empty")
 	}
+	if err := options.Validate(); err != nil {
+		return model.Match{}, err
+	}
 
-	analyzer := newAnalyzer(path)
+	analyzer := newAnalyzer(path, options)
 	parseErr := demoinfocs.ParseFile(path, func(p demoinfocs.Parser) error {
 		analyzer.registerHandlers(p)
 		return nil
@@ -65,8 +71,9 @@ func Analyze(path string) (model.Match, error) {
 }
 
 type analyzer struct {
-	mapper mirage.Mapper
-	match  model.Match
+	mapper  mirage.Mapper
+	match   model.Match
+	options Options
 
 	mapName        string
 	roundNumber    int
@@ -89,14 +96,19 @@ type windowState struct {
 	timeline []model.TimelineEvent
 }
 
-func newAnalyzer(path string) *analyzer {
+func newAnalyzer(path string, options Options) *analyzer {
 	return &analyzer{
-		mapper: mirage.NewMapper(),
+		mapper:  mirage.NewMapper(),
+		options: options,
 		match: model.Match{
 			FormatVersion: "1",
 			Game:          "CS2",
 			SourceFile:    filepath.Base(path),
-			Rounds:        make([]model.Round, 0),
+			ConversionOptions: model.ConversionOptions{
+				WindowSeconds:         options.WindowSeconds,
+				SampleIntervalSeconds: options.SampleIntervalSeconds,
+			},
+			Rounds: make([]model.Round, 0),
 		},
 	}
 }
@@ -193,7 +205,7 @@ func (a *analyzer) onRoundStart(p demoinfocs.Parser, e events.RoundStart) {
 			Result:           model.RoundResult{Status: "Unknown"},
 		},
 		startTime:  p.CurrentTime(),
-		lastSample: -sampleInterval,
+		lastSample: -a.options.sampleInterval(),
 		lastAreas:  make(map[string]string),
 		windows:    make(map[int]*windowState),
 	}
@@ -292,7 +304,7 @@ func (a *analyzer) samplePlayers(p demoinfocs.Parser) {
 	if !p.GameState().IsFreezetimePeriod() {
 		a.recordStartSnapshot(p)
 	}
-	if now-a.active.lastSample < sampleInterval {
+	if now-a.active.lastSample < a.options.sampleInterval() {
 		return
 	}
 	a.active.lastSample = now
@@ -470,9 +482,9 @@ func (a *analyzer) ensureWindow(elapsed float64) *windowState {
 	if elapsed > limit {
 		elapsed = limit
 	}
-	index := int(math.Floor(elapsed / windowSeconds))
-	startElapsed := float64(index * windowSeconds)
-	endElapsed := math.Min(startElapsed+windowSeconds, limit)
+	index := int(math.Floor(elapsed / float64(a.options.WindowSeconds)))
+	startElapsed := float64(index * a.options.WindowSeconds)
+	endElapsed := math.Min(startElapsed+float64(a.options.WindowSeconds), limit)
 
 	if existing, ok := a.active.windows[index]; ok {
 		return existing
@@ -504,15 +516,15 @@ func (a *analyzer) finishRound(endTime time.Duration) {
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	lastWindow := int(math.Floor(elapsed / windowSeconds))
+	lastWindow := int(math.Floor(elapsed / float64(a.options.WindowSeconds)))
 	if elapsed >= float64(a.active.round.TimeLimitSeconds) {
-		lastWindow = int(math.Ceil(float64(a.active.round.TimeLimitSeconds)/windowSeconds)) - 1
+		lastWindow = int(math.Ceil(float64(a.active.round.TimeLimitSeconds)/float64(a.options.WindowSeconds))) - 1
 	}
 	if lastWindow < 0 {
 		lastWindow = 0
 	}
 	for index := 0; index <= lastWindow; index++ {
-		a.ensureWindow(float64(index * windowSeconds))
+		a.ensureWindow(float64(index * a.options.WindowSeconds))
 	}
 
 	windowIndexes := make([]int, 0, len(a.active.windows))

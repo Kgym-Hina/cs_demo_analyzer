@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify source
+        run: |
+          go vet ./...
+          go build ./...
+
+      - name: Build macOS Apple Silicon binary
+        run: |
+          mkdir -p dist
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/cs-analyzer-darwin-arm64 ./cmd/cs-analyzer
+
+      - name: Build Windows x64 binary
+        run: |
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/cs-analyzer-windows-amd64.exe ./cmd/cs-analyzer
+
+      - name: Create checksums
+        run: sha256sum dist/* > dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "cs-analyzer ${GITHUB_REF_NAME}" \
+            --generate-notes

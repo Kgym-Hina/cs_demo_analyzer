@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101713" />
+    <title>CS2 Demo Analyzer</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="CS2 Demo Analyzer 首页">
+          <span class="brand-mark">CS</span>
+          <span>Demo Analyzer</span>
+        </a>
+        <span class="local-status"><span class="status-dot"></span>本地运行</span>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <p class="eyebrow">CS2 · MIRAGE · DEMO REVIEW</p>
+          <h1 id="page-title">把 Demo 变成<br /><span>可读的复盘素材。</span></h1>
+          <p class="hero-copy">导入一场比赛，选择时间粒度，几秒内得到适合阅读和发送给 LLM 的 JSON 与文本摘要。</p>
+        </section>
+
+        <section class="workspace-card" aria-label="Demo 转换设置">
+          <div class="import-column">
+            <div class="section-label">01 / 导入 Demo</div>
+            <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-describedby="dropzone-help">
+              <input id="demo-file" type="file" accept=".dem" hidden />
+              <div class="upload-icon" aria-hidden="true">↥</div>
+              <h2>拖到这里，或选择文件</h2>
+              <p id="dropzone-help">支持 CS2 Mirage 的 .dem 文件</p>
+              <button class="secondary-button" id="choose-file" type="button">选择 Demo</button>
+            </div>
+            <div class="file-chip is-hidden" id="file-chip">
+              <span class="file-chip-icon">DEM</span>
+              <span class="file-details">
+                <strong id="file-name">未选择文件</strong>
+                <small id="file-size"></small>
+              </span>
+              <button class="icon-button" id="clear-file" type="button" aria-label="移除文件">×</button>
+            </div>
+          </div>
+
+          <div class="settings-column">
+            <div class="section-label">02 / 转换参数</div>
+            <div class="setting-group">
+              <div class="setting-heading">
+                <label for="window-seconds">时间窗口</label>
+                <output id="window-value" for="window-seconds">10 秒</output>
+              </div>
+              <p>每个回合按时间窗口整理移动和事件</p>
+              <input id="window-seconds" type="range" min="5" max="30" step="1" value="10" />
+              <div class="range-labels"><span>5 秒</span><span>30 秒</span></div>
+            </div>
+            <div class="setting-group">
+              <div class="setting-heading">
+                <label for="sample-interval">位置采样</label>
+                <output id="sample-value" for="sample-interval">1 秒</output>
+              </div>
+              <p>控制玩家位置变化的记录频率</p>
+              <input id="sample-interval" type="range" min="1" max="5" step="1" value="1" />
+              <div class="range-labels"><span>1 秒</span><span>5 秒</span></div>
+            </div>
+            <button class="primary-button" id="analyze-button" type="button" disabled>开始转换 <span>→</span></button>
+            <p class="form-status" id="form-status" aria-live="polite">先选择一个 Demo 文件</p>
+          </div>
+        </section>
+
+        <section class="results is-hidden" id="results" aria-labelledby="result-title">
+          <div class="result-heading">
+            <div>
+              <p class="eyebrow">03 / 转换完成</p>
+              <h2 id="result-title">你的复盘素材已准备好。</h2>
+            </div>
+            <button class="text-button" id="new-analysis" type="button">分析另一场 <span>↗</span></button>
+          </div>
+
+          <div class="summary-grid">
+            <div class="summary-card"><span>地图</span><strong id="result-map">—</strong></div>
+            <div class="summary-card"><span>回合</span><strong id="result-rounds">—</strong></div>
+            <div class="summary-card summary-file"><span>文件</span><strong id="result-file">—</strong></div>
+          </div>
+
+          <div class="warning-box is-hidden" id="warning-box" role="status">
+            <span class="warning-icon">!</span>
+            <div><strong>这份 Demo 有提示</strong><p id="warning-text"></p></div>
+          </div>
+
+          <div class="preview-card">
+            <div class="preview-toolbar">
+              <div class="tabs" role="tablist" aria-label="输出预览">
+                <button class="tab is-active" id="text-tab" type="button" role="tab" aria-selected="true">文本摘要</button>
+                <button class="tab" id="json-tab" type="button" role="tab" aria-selected="false">JSON</button>
+              </div>
+              <div class="download-actions">
+                <button class="download-button" id="download-text" type="button">下载 TXT</button>
+                <button class="download-button accent" id="download-json" type="button">下载 JSON</button>
+              </div>
+            </div>
+            <pre class="preview-content" id="preview-content" tabindex="0"></pre>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer"><span>CS2 Demo Analyzer</span><span>仅在本机处理文件</span></footer>
+    </div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

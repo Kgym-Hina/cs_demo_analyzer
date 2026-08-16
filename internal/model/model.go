@@ -2,12 +2,18 @@ package model
 
 // Match is the stable, LLM-friendly representation written to JSON.
 type Match struct {
-	FormatVersion string   `json:"format_version"`
-	Game          string   `json:"game"`
-	Map           string   `json:"map"`
-	SourceFile    string   `json:"source_file"`
-	Warnings      []string `json:"warnings,omitempty"`
-	Rounds        []Round  `json:"rounds"`
+	FormatVersion     string            `json:"format_version"`
+	Game              string            `json:"game"`
+	Map               string            `json:"map"`
+	SourceFile        string            `json:"source_file"`
+	ConversionOptions ConversionOptions `json:"conversion_options"`
+	Warnings          []string          `json:"warnings,omitempty"`
+	Rounds            []Round           `json:"rounds"`
+}
+
+type ConversionOptions struct {
+	WindowSeconds         int `json:"window_seconds"`
+	SampleIntervalSeconds int `json:"sample_interval_seconds"`
 }
 
 type Round struct {

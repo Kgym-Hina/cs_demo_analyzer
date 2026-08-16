@@ -19,7 +19,8 @@ func Render(match model.Match) string {
 	var output strings.Builder
 	output.WriteString("CS2 DEMO ANALYSIS\n")
 	fmt.Fprintf(&output, "Map: %s\n", displayMap(match.Map))
-	fmt.Fprintf(&output, "Rounds: %d\n\n", len(match.Rounds))
+	fmt.Fprintf(&output, "Rounds: %d\n", len(match.Rounds))
+	fmt.Fprintf(&output, "Window: %ds | Position sample: %ds\n\n", match.ConversionOptions.WindowSeconds, match.ConversionOptions.SampleIntervalSeconds)
 	if len(match.Warnings) > 0 {
 		output.WriteString("Warnings:\n")
 		for _, warning := range match.Warnings {

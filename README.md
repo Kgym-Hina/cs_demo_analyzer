@@ -1,6 +1,6 @@
 # CS2 Demo AI Analyzer
 
-一个使用 Go 编写的 CS2 Mirage Demo CLI 分析器。它把单场 `.dem` 解析为按回合、约 10 秒时间窗口聚合的 JSON 和 LLM 友好的文本摘要。
+一个使用 Go 编写的 CS2 Mirage Demo CLI 与本地浏览器 UI 分析器。它把单场 `.dem` 解析为按回合、可调时间窗口聚合的 JSON 和 LLM 友好的文本摘要。
 
 ## 使用
 
@@ -14,6 +14,14 @@ go run ./cmd/cs-analyzer match.dem
 go build -o bin/cs-analyzer ./cmd/cs-analyzer
 bin/cs-analyzer match.dem
 ```
+
+启动本地浏览器 UI：
+
+```bash
+cs-analyzer ui
+```
+
+UI 支持拖拽导入 Demo、调整时间窗口（5–30 秒）和位置采样间隔（1–5 秒），并直接预览或下载 JSON/TXT 结果。文件只在本机处理。
 
 输入 `match.dem` 后，会在同一目录生成：
 
@@ -38,6 +46,23 @@ Windows 64 位：
 
 ```bash
 GOOS=windows GOARCH=amd64 go build -o bin/cs-analyzer-windows-amd64.exe ./cmd/cs-analyzer
+```
+
+## GitHub Release
+
+推送 `v*` tag 后，GitHub Actions 会自动创建 Release，并上传：
+
+```text
+cs-analyzer-darwin-arm64
+cs-analyzer-windows-amd64.exe
+SHA256SUMS
+```
+
+例如：
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## 目录结构

@@ -9,11 +9,15 @@ import (
 	jsonexport "github.com/Kgym-Hina/cs_demo_analyzer/internal/export/json"
 	textexport "github.com/Kgym-Hina/cs_demo_analyzer/internal/export/text"
 	"github.com/Kgym-Hina/cs_demo_analyzer/internal/parser"
+	"github.com/Kgym-Hina/cs_demo_analyzer/internal/ui"
 )
 
 func Run(args []string, output io.Writer) error {
+	if len(args) == 1 && strings.EqualFold(args[0], "ui") {
+		return ui.Run(output)
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: cs-analyzer <match.dem>")
+		return fmt.Errorf("usage: cs-analyzer <match.dem> | cs-analyzer ui")
 	}
 
 	inputPath := args[0]
