@@ -20,6 +20,13 @@ func Render(match model.Match) string {
 	output.WriteString("CS2 DEMO ANALYSIS\n")
 	fmt.Fprintf(&output, "Map: %s\n", displayMap(match.Map))
 	fmt.Fprintf(&output, "Rounds: %d\n\n", len(match.Rounds))
+	if len(match.Warnings) > 0 {
+		output.WriteString("Warnings:\n")
+		for _, warning := range match.Warnings {
+			fmt.Fprintf(&output, "- %s\n", warning)
+		}
+		output.WriteString("\n")
+	}
 
 	for index, round := range match.Rounds {
 		if index > 0 {

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -37,12 +38,15 @@ func Analyze(path string) (model.Match, error) {
 	}
 
 	analyzer := newAnalyzer(path)
-	err := demoinfocs.ParseFile(path, func(p demoinfocs.Parser) error {
+	parseErr := demoinfocs.ParseFile(path, func(p demoinfocs.Parser) error {
 		analyzer.registerHandlers(p)
 		return nil
 	})
-	if err != nil {
-		return model.Match{}, err
+	if parseErr != nil && !errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) {
+		return model.Match{}, parseErr
+	}
+	if errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) {
+		analyzer.match.Warnings = append(analyzer.match.Warnings, "Demo ended unexpectedly; parsed rounds may be incomplete.")
 	}
 
 	if analyzer.active != nil {
@@ -116,6 +120,14 @@ func (a *analyzer) registerHandlers(p demoinfocs.Parser) {
 	p.RegisterEventHandler(func(e events.RoundEnd) {
 		a.onRoundEnd(p, e)
 	})
+	p.RegisterEventHandler(func(e events.ScoreUpdated) {
+		a.onScoreUpdated(e)
+	})
+	p.RegisterEventHandler(func(events.RoundEndOfficial) {
+		if a.active != nil {
+			a.finishRound(p.CurrentTime())
+		}
+	})
 
 	p.RegisterEventHandler(func(e events.Kill) {
 		a.onKill(p, e)
@@ -178,6 +190,7 @@ func (a *analyzer) onRoundStart(p demoinfocs.Parser, e events.RoundStart) {
 			Windows:          make([]model.TimeWindow, 0),
 			Timeline:         make([]model.TimelineEvent, 0),
 			Deaths:           make([]model.PlayerDeath, 0),
+			Result:           model.RoundResult{Status: "Unknown"},
 		},
 		startTime:  p.CurrentTime(),
 		lastSample: -sampleInterval,
@@ -199,6 +212,21 @@ func (a *analyzer) onRoundEnd(p demoinfocs.Parser, e events.RoundEnd) {
 		Reason: roundEndReason(e.Reason, e.Message),
 	}
 	a.finishRound(p.CurrentTime())
+}
+
+func (a *analyzer) onScoreUpdated(e events.ScoreUpdated) {
+	if a.active == nil || e.TeamState == nil || e.NewScore <= e.OldScore {
+		return
+	}
+	if a.active.round.Result.Status != "" && a.active.round.Result.Status != "Unknown" {
+		return
+	}
+
+	a.active.round.Result = model.RoundResult{
+		Winner: sideName(e.TeamState.Team()),
+		Status: roundStatus(e.TeamState.Team()),
+		Reason: "Score updated",
+	}
 }
 
 func (a *analyzer) recordStartSnapshot(p demoinfocs.Parser) {
@@ -405,11 +433,17 @@ func (a *analyzer) onBomb(p demoinfocs.Parser, player *common.Player, site event
 	if siteName == "\x00" {
 		siteName = ""
 	}
+	area := a.playerArea(player)
+	if site == events.BombsiteA {
+		area = "A Site"
+	} else if site == events.BombsiteB {
+		area = "B Site"
+	}
 	a.appendEventAt(a.elapsedSeconds(p.CurrentTime()), model.TimelineEvent{
 		Type:   eventBomb,
 		Side:   sideName(playerTeam(player)),
 		Player: playerName(player),
-		Area:   a.playerArea(player),
+		Area:   area,
 		Action: action,
 		Site:   siteName,
 	})
@@ -461,6 +495,9 @@ func (a *analyzer) ensureWindow(elapsed float64) *windowState {
 func (a *analyzer) finishRound(endTime time.Duration) {
 	if a.active == nil {
 		return
+	}
+	if a.active.round.Result.Status == "" {
+		a.active.round.Result.Status = "Unknown"
 	}
 
 	elapsed := a.elapsedSeconds(endTime)

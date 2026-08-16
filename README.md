@@ -24,6 +24,8 @@ match.txt
 
 当前只接受 CS2 的 `de_mirage` Demo。输出包含回合编号、双方开始经济、玩家装备、区域位置和移动、击杀、伤害、关键道具、炸弹事件、死亡时间以及回合结果。
 
+如果 Demo 在文件末尾缺少完整结束帧，但前面的数据仍可解析，工具会继续输出已解析内容，并在 JSON 与文本顶部加入警告；格式错误或不支持的地图仍会直接报错。
+
 ## 跨平台构建
 
 macOS Apple Silicon：
@@ -43,7 +45,7 @@ GOOS=windows GOARCH=amd64 go build -o bin/cs-analyzer-windows-amd64.exe ./cmd/cs
 ```text
 cmd/cs-analyzer/       CLI 入口
 internal/app/          命令编排与输出文件命名
-internal/parser/       DemoFile.Net 等价的 Go 解析适配层
+internal/parser/       CS2 Demo 解析与事件归一化
 internal/mapper/mirage Mirage 坐标到语义区域的映射
 internal/model/        JSON 与文本导出的领域模型
 internal/export/json/  JSON 导出
