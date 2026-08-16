@@ -1,6 +1,6 @@
 # CS2 Demo AI Analyzer
 
-一个使用 Go 编写的 CS2 Mirage Demo CLI 与本地浏览器 UI 分析器。它把单场 `.dem` 解析为按回合、可调时间窗口聚合的 JSON 和 LLM 友好的文本摘要。
+一个使用 Go 编写的 CS2 Mirage / Nuke Demo CLI 与本地浏览器 UI 分析器。它把单场 `.dem` 解析为按回合、可调时间窗口聚合的 JSON 和 LLM 友好的文本摘要。
 
 ## 使用
 
@@ -30,7 +30,7 @@ match.json
 match.txt
 ```
 
-当前只接受 CS2 的 `de_mirage` Demo。输出包含回合编号、双方开始经济、玩家装备、区域位置和移动、击杀、伤害、关键道具、炸弹事件、死亡时间以及回合结果。
+当前支持 CS2 的 `de_mirage` 和 `de_nuke` Demo。输出包含回合编号、双方开始经济、玩家装备、区域位置和移动、击杀、伤害、关键道具、炸弹事件、死亡时间以及回合结果。Nuke 会区分上层与下层区域。
 
 如果 Demo 在文件末尾缺少完整结束帧，但前面的数据仍可解析，工具会继续输出已解析内容，并在 JSON 与文本顶部加入警告；格式错误或不支持的地图仍会直接报错。
 
@@ -61,8 +61,8 @@ SHA256SUMS
 例如：
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## 目录结构
@@ -72,6 +72,7 @@ cmd/cs-analyzer/       CLI 入口
 internal/app/          命令编排与输出文件命名
 internal/parser/       CS2 Demo 解析与事件归一化
 internal/mapper/mirage Mirage 坐标到语义区域的映射
+internal/mapper/nuke   Nuke 坐标与上下层到语义区域的映射
 internal/model/        JSON 与文本导出的领域模型
 internal/export/json/  JSON 导出
 internal/export/text/  LLM 文本导出

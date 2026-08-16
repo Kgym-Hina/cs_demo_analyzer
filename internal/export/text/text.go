@@ -189,8 +189,11 @@ func formatEvent(event model.TimelineEvent) string {
 }
 
 func displayMap(name string) string {
-	if name == "de_mirage" {
+	switch name {
+	case "de_mirage":
 		return "Mirage"
+	case "de_nuke":
+		return "Nuke"
 	}
 	if name == "" {
 		return "Unknown"

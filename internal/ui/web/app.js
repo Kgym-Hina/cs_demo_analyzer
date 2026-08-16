@@ -105,7 +105,7 @@ async function analyze() {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "转换失败，请重试");
     latestResult = payload;
-    resultMap.textContent = payload.map === "de_mirage" ? "Mirage" : payload.map;
+    resultMap.textContent = mapLabel(payload.map);
     resultRounds.textContent = `${payload.rounds} 回合`;
     resultFile.textContent = payload.file_name;
     warningBox.classList.toggle("is-hidden", !payload.warnings || payload.warnings.length === 0);
@@ -164,3 +164,8 @@ dropzone.addEventListener("drop", (event) => setFile(event.dataTransfer.files[0]
 
 updateRange(windowInput, windowValue);
 updateRange(sampleInput, sampleValue);
+
+function mapLabel(name) {
+  const labels = { de_mirage: "Mirage", de_nuke: "Nuke" };
+  return labels[name] || name;
+}

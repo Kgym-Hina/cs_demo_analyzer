@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper/mirage"
+	"github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper/nuke"
 	"github.com/Kgym-Hina/cs_demo_analyzer/internal/model"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
@@ -62,8 +63,8 @@ func AnalyzeWithOptions(path string, options Options) (model.Match, error) {
 	if analyzer.mapName == "" {
 		return model.Match{}, fmt.Errorf("could not detect demo map")
 	}
-	if !isMirage(analyzer.mapName) {
-		return model.Match{}, fmt.Errorf("unsupported map %q: only de_mirage is supported", analyzer.mapName)
+	if !isSupportedMap(analyzer.mapName) {
+		return model.Match{}, fmt.Errorf("unsupported map %q: only de_mirage and de_nuke are supported", analyzer.mapName)
 	}
 
 	analyzer.match.Map = analyzer.mapName
@@ -71,7 +72,7 @@ func AnalyzeWithOptions(path string, options Options) (model.Match, error) {
 }
 
 type analyzer struct {
-	mapper  mirage.Mapper
+	mapper  areaMapper
 	match   model.Match
 	options Options
 
@@ -96,9 +97,19 @@ type windowState struct {
 	timeline []model.TimelineEvent
 }
 
+type areaMapper interface {
+	Area(x, y, z float64) string
+}
+
+type unknownMapper struct{}
+
+func (unknownMapper) Area(x, y, z float64) string {
+	return unknownArea
+}
+
 func newAnalyzer(path string, options Options) *analyzer {
 	return &analyzer{
-		mapper:  mirage.NewMapper(),
+		mapper:  unknownMapper{},
 		options: options,
 		match: model.Match{
 			FormatVersion: "1",
@@ -117,6 +128,7 @@ func (a *analyzer) registerHandlers(p demoinfocs.Parser) {
 	p.RegisterNetMessageHandler(func(info *msg.CSVCMsg_ServerInfo) {
 		if info != nil && info.GetMapName() != "" {
 			a.mapName = strings.ToLower(strings.TrimSpace(info.GetMapName()))
+			a.mapper = mapperForMap(a.mapName)
 		}
 	})
 
@@ -325,7 +337,7 @@ func (a *analyzer) samplePlayers(p demoinfocs.Parser) {
 		}
 
 		previousArea := a.active.lastAreas[player.Name]
-		if previousArea != "" && previousArea != area && area != mirage.Unknown {
+		if previousArea != "" && previousArea != area && area != unknownArea {
 			a.appendEventAt(elapsed, model.TimelineEvent{
 				Type:   eventMovement,
 				Side:   sideName(player.Team),
@@ -348,7 +360,7 @@ func (a *analyzer) onKill(p demoinfocs.Parser, e events.Kill) {
 	killer := playerName(e.Killer)
 	victim := playerName(e.Victim)
 	area := a.playerArea(e.Killer)
-	if area == mirage.Unknown {
+	if area == unknownArea {
 		area = a.playerArea(e.Victim)
 	}
 
@@ -384,7 +396,7 @@ func (a *analyzer) onPlayerHurt(p demoinfocs.Parser, e events.PlayerHurt) {
 		damage = e.HealthDamage
 	}
 	area := a.playerArea(e.Attacker)
-	if area == mirage.Unknown {
+	if area == unknownArea {
 		area = a.playerArea(e.Player)
 	}
 
@@ -413,7 +425,7 @@ func (a *analyzer) onGrenade(p demoinfocs.Parser, grenade events.GrenadeEvent, u
 		Type:    eventUtility,
 		Side:    sideName(playerTeam(thrower)),
 		Player:  playerName(thrower),
-		Area:    a.mapper.Area(grenade.Position.X, grenade.Position.Y),
+		Area:    a.mapper.Area(grenade.Position.X, grenade.Position.Y, grenade.Position.Z),
 		Utility: utility,
 		Action:  action,
 	})
@@ -430,7 +442,7 @@ func (a *analyzer) onInferno(p demoinfocs.Parser, event events.InfernoStart) {
 		Type:    eventUtility,
 		Side:    sideName(playerTeam(thrower)),
 		Player:  playerName(thrower),
-		Area:    a.mapper.Area(position.X, position.Y),
+		Area:    a.mapper.Area(position.X, position.Y, position.Z),
 		Utility: "Molotov/Incendiary",
 		Action:  "started",
 	})
@@ -567,10 +579,18 @@ func (a *analyzer) elapsedSeconds(now time.Duration) float64 {
 
 func (a *analyzer) playerArea(player *common.Player) string {
 	if player == nil {
-		return mirage.Unknown
+		return unknownArea
+	}
+	if isNuke(a.mapName) {
+		if area := normalizePlaceName(player.LastPlaceName()); area != "" {
+			return area
+		}
+	}
+	if a.mapper == nil {
+		return unknownArea
 	}
 	position := player.Position()
-	return a.mapper.Area(position.X, position.Y)
+	return a.mapper.Area(position.X, position.Y, position.Z)
 }
 
 func playingPlayers(p demoinfocs.Parser) []*common.Player {
@@ -737,6 +757,61 @@ func formatRoundClock(timeLimit int, elapsed float64) string {
 	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
+const unknownArea = "Unknown"
+
+func mapperForMap(name string) areaMapper {
+	switch {
+	case isMirage(name):
+		return mirage.NewMapper()
+	case isNuke(name):
+		return nuke.NewMapper()
+	default:
+		return unknownMapper{}
+	}
+}
+
+func isSupportedMap(name string) bool {
+	return isMirage(name) || isNuke(name)
+}
+
 func isMirage(name string) bool {
 	return strings.EqualFold(strings.TrimSpace(name), "de_mirage")
+}
+
+func isNuke(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), "de_nuke")
+}
+
+func normalizePlaceName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+
+	key := strings.ToLower(strings.NewReplacer("_", " ", "-", " ").Replace(name))
+	key = strings.Join(strings.Fields(key), " ")
+	switch key {
+	case "bombsitea", "bombsite a", "bomb site a", "a site":
+		return "A Site"
+	case "bombsiteb", "bombsite b", "bomb site b", "b site":
+		return "B Site"
+	case "tspawn", "t spawn", "terrorist spawn":
+		return "T Spawn"
+	case "ctspawn", "ct spawn", "counter terrorist spawn", "counter-terrorist spawn":
+		return "CT Spawn"
+	case "hutroof":
+		return "Hut Roof"
+	case "lockerroom":
+		return "Lockers"
+	case "roof":
+		return "T Roof"
+	case "a ramp":
+		return "Ramp"
+	case "b ramp", "bottom ramp":
+		return "Bottom Ramp"
+	case "mid", "middle":
+		return "Mid"
+	}
+
+	return name
 }

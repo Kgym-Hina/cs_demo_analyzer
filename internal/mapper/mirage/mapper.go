@@ -48,7 +48,7 @@ func NewMapper() Mapper {
 	return Mapper{regions: regions}
 }
 
-func (m Mapper) Area(x, y float64) string {
+func (m Mapper) Area(x, y, _ float64) string {
 	if x == 0 && y == 0 {
 		// The origin is a valid Top Mid position on Mirage. It is not an
 		// indication that the parser lost the player's coordinates.
