@@ -1,0 +1,23 @@
+[Unit]
+Description=CS2 Demo Analyzer remote service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cs-analyzer
+Group=cs-analyzer
+WorkingDirectory=/opt/cs-analyzer
+EnvironmentFile=-/etc/cs-analyzer.env
+ExecStart=/opt/cs-analyzer/cs-analyzer serve --listen 0.0.0.0:18081
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/tmp
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

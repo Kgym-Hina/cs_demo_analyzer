@@ -9,8 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper/mirage"
-	"github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper/nuke"
+	mapregistry "github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper"
 	"github.com/Kgym-Hina/cs_demo_analyzer/internal/model"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
@@ -64,7 +63,7 @@ func AnalyzeWithOptions(path string, options Options) (model.Match, error) {
 		return model.Match{}, fmt.Errorf("could not detect demo map")
 	}
 	if !isSupportedMap(analyzer.mapName) {
-		return model.Match{}, fmt.Errorf("unsupported map %q: only de_mirage and de_nuke are supported", analyzer.mapName)
+		return model.Match{}, fmt.Errorf("unsupported map %q: supported maps are %s", analyzer.mapName, strings.Join(mapregistry.SupportedMaps(), ", "))
 	}
 
 	analyzer.match.Map = analyzer.mapName
@@ -72,14 +71,15 @@ func AnalyzeWithOptions(path string, options Options) (model.Match, error) {
 }
 
 type analyzer struct {
-	mapper  areaMapper
+	mapper  mapregistry.AreaMapper
 	match   model.Match
 	options Options
 
-	mapName        string
-	roundNumber    int
-	active         *roundState
-	lastParsedTime time.Duration
+	mapName         string
+	preferPlaceName bool
+	roundNumber     int
+	active          *roundState
+	lastParsedTime  time.Duration
 }
 
 type roundState struct {
@@ -95,10 +95,6 @@ type windowState struct {
 	window   model.TimeWindow
 	players  map[string]model.WindowPlayer
 	timeline []model.TimelineEvent
-}
-
-type areaMapper interface {
-	Area(x, y, z float64) string
 }
 
 type unknownMapper struct{}
@@ -128,7 +124,13 @@ func (a *analyzer) registerHandlers(p demoinfocs.Parser) {
 	p.RegisterNetMessageHandler(func(info *msg.CSVCMsg_ServerInfo) {
 		if info != nil && info.GetMapName() != "" {
 			a.mapName = strings.ToLower(strings.TrimSpace(info.GetMapName()))
-			a.mapper = mapperForMap(a.mapName)
+			if definition, ok := mapregistry.Lookup(a.mapName); ok {
+				a.mapper = definition.AreaMapper
+				a.preferPlaceName = definition.PreferPlaceName
+			} else {
+				a.mapper = unknownMapper{}
+				a.preferPlaceName = false
+			}
 		}
 	})
 
@@ -581,8 +583,8 @@ func (a *analyzer) playerArea(player *common.Player) string {
 	if player == nil {
 		return unknownArea
 	}
-	if isNuke(a.mapName) {
-		if area := normalizePlaceName(player.LastPlaceName()); area != "" {
+	if a.preferPlaceName {
+		if area := mapregistry.NormalizePlaceName(player.LastPlaceName()); area != "" {
 			return area
 		}
 	}
@@ -759,59 +761,7 @@ func formatRoundClock(timeLimit int, elapsed float64) string {
 
 const unknownArea = "Unknown"
 
-func mapperForMap(name string) areaMapper {
-	switch {
-	case isMirage(name):
-		return mirage.NewMapper()
-	case isNuke(name):
-		return nuke.NewMapper()
-	default:
-		return unknownMapper{}
-	}
-}
-
 func isSupportedMap(name string) bool {
-	return isMirage(name) || isNuke(name)
-}
-
-func isMirage(name string) bool {
-	return strings.EqualFold(strings.TrimSpace(name), "de_mirage")
-}
-
-func isNuke(name string) bool {
-	return strings.EqualFold(strings.TrimSpace(name), "de_nuke")
-}
-
-func normalizePlaceName(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
-	}
-
-	key := strings.ToLower(strings.NewReplacer("_", " ", "-", " ").Replace(name))
-	key = strings.Join(strings.Fields(key), " ")
-	switch key {
-	case "bombsitea", "bombsite a", "bomb site a", "a site":
-		return "A Site"
-	case "bombsiteb", "bombsite b", "bomb site b", "b site":
-		return "B Site"
-	case "tspawn", "t spawn", "terrorist spawn":
-		return "T Spawn"
-	case "ctspawn", "ct spawn", "counter terrorist spawn", "counter-terrorist spawn":
-		return "CT Spawn"
-	case "hutroof":
-		return "Hut Roof"
-	case "lockerroom":
-		return "Lockers"
-	case "roof":
-		return "T Roof"
-	case "a ramp":
-		return "Ramp"
-	case "b ramp", "bottom ramp":
-		return "Bottom Ramp"
-	case "mid", "middle":
-		return "Mid"
-	}
-
-	return name
+	_, ok := mapregistry.Lookup(name)
+	return ok
 }

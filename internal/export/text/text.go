@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	mapregistry "github.com/Kgym-Hina/cs_demo_analyzer/internal/mapper"
 	"github.com/Kgym-Hina/cs_demo_analyzer/internal/model"
 )
 
@@ -189,16 +190,7 @@ func formatEvent(event model.TimelineEvent) string {
 }
 
 func displayMap(name string) string {
-	switch name {
-	case "de_mirage":
-		return "Mirage"
-	case "de_nuke":
-		return "Nuke"
-	}
-	if name == "" {
-		return "Unknown"
-	}
-	return name
+	return mapregistry.DisplayName(name)
 }
 
 func clock(seconds int) string {

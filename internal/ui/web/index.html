@@ -8,18 +8,29 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <div class="auth-overlay" id="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <form class="auth-card" id="auth-form">
+        <p class="eyebrow">CS2 DEMO ANALYZER</p>
+        <h1 id="auth-title">输入访问密码</h1>
+        <p>验证通过后即可导入 Demo 并生成复盘素材。</p>
+        <label class="auth-label" for="auth-password">访问密码</label>
+        <input class="auth-input" id="auth-password" type="password" autocomplete="current-password" placeholder="请输入访问密码" required />
+        <button class="primary-button auth-submit" id="auth-submit" type="submit">进入分析器 <span>→</span></button>
+        <p class="auth-status" id="auth-status" aria-live="polite"></p>
+      </form>
+    </div>
     <div class="page-shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="CS2 Demo Analyzer 首页">
           <span class="brand-mark">CS</span>
           <span>Demo Analyzer</span>
         </a>
-        <span class="local-status"><span class="status-dot"></span>本地运行</span>
+        <span class="local-status"><span class="status-dot"></span><span id="auth-status-label">安全模式</span></span>
       </header>
 
       <main>
         <section class="hero" aria-labelledby="page-title">
-          <p class="eyebrow">CS2 · MIRAGE / NUKE · DEMO REVIEW</p>
+          <p class="eyebrow">CS2 · FIVE MAPS · DEMO REVIEW</p>
           <h1 id="page-title">把 Demo 变成<br /><span>可读的复盘素材。</span></h1>
           <p class="hero-copy">导入一场比赛，选择时间粒度，几秒内得到适合阅读和发送给 LLM 的 JSON 与文本摘要。</p>
         </section>
@@ -31,7 +42,7 @@
               <input id="demo-file" type="file" accept=".dem" hidden />
               <div class="upload-icon" aria-hidden="true">↥</div>
               <h2>拖到这里，或选择文件</h2>
-              <p id="dropzone-help">支持 CS2 Mirage / Nuke 的 .dem 文件</p>
+              <p id="dropzone-help">支持 Mirage、Nuke、Inferno、Ancient、Train 的 .dem 文件</p>
               <button class="secondary-button" id="choose-file" type="button">选择 Demo</button>
             </div>
             <div class="file-chip is-hidden" id="file-chip">
@@ -105,7 +116,7 @@
         </section>
       </main>
 
-      <footer class="footer"><span>CS2 Demo Analyzer</span><span>仅在本机处理文件</span></footer>
+      <footer class="footer"><span>CS2 Demo Analyzer</span><span>文件仅用于本次转换</span></footer>
     </div>
     <script src="/app.js" defer></script>
   </body>

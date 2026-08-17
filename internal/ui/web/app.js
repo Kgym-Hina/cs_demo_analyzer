@@ -23,10 +23,18 @@ const jsonTab = document.querySelector("#json-tab");
 const downloadTextButton = document.querySelector("#download-text");
 const downloadJSONButton = document.querySelector("#download-json");
 const newAnalysisButton = document.querySelector("#new-analysis");
+const authOverlay = document.querySelector("#auth-overlay");
+const authForm = document.querySelector("#auth-form");
+const authPassword = document.querySelector("#auth-password");
+const authSubmit = document.querySelector("#auth-submit");
+const authStatus = document.querySelector("#auth-status");
+const authStatusLabel = document.querySelector("#auth-status-label");
 
 let selectedFile = null;
 let latestResult = null;
 let activePreview = "text";
+let authEnabled = true;
+let authenticated = false;
 
 function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -47,6 +55,65 @@ function setStatus(message, isError = false) {
   formStatus.classList.toggle("is-error", isError);
 }
 
+function updateAnalyzeButton() {
+  analyzeButton.disabled = !selectedFile || (authEnabled && !authenticated);
+}
+
+function setAuthState(enabled, loggedIn) {
+  authEnabled = enabled;
+  authenticated = loggedIn;
+  authOverlay.classList.toggle("is-hidden", !enabled || loggedIn);
+  authStatusLabel.textContent = !enabled ? "免认证模式" : (loggedIn ? "已登录" : "需要登录");
+  updateAnalyzeButton();
+  if (enabled && !loggedIn) {
+    window.setTimeout(() => authPassword.focus(), 0);
+  }
+}
+
+function setAuthMessage(message, isError = false) {
+  authStatus.textContent = message;
+  authStatus.classList.toggle("is-error", isError);
+}
+
+async function checkSession() {
+  try {
+    const response = await fetch("/api/session", { credentials: "same-origin" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "无法确认登录状态");
+    setAuthState(Boolean(payload.auth_enabled), Boolean(payload.authenticated));
+  } catch (error) {
+    setAuthState(true, false);
+    setAuthMessage(error.message || "服务连接失败，请刷新重试", true);
+  }
+}
+
+async function login(event) {
+  event.preventDefault();
+  const password = authPassword.value;
+  if (!password) return;
+  authSubmit.disabled = true;
+  setAuthMessage("正在验证…");
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "登录失败");
+    authPassword.value = "";
+    setAuthMessage("");
+    setAuthState(true, true);
+    setStatus("验证成功，可以开始转换");
+  } catch (error) {
+    setAuthMessage(error.message || "登录失败，请重试", true);
+    authPassword.select();
+  } finally {
+    authSubmit.disabled = false;
+  }
+}
+
 function setFile(file) {
   if (!file) return;
   if (!file.name.toLowerCase().endsWith(".dem")) {
@@ -57,7 +124,7 @@ function setFile(file) {
   fileName.textContent = file.name;
   fileSize.textContent = formatBytes(file.size);
   fileChip.classList.remove("is-hidden");
-  analyzeButton.disabled = false;
+  updateAnalyzeButton();
   setStatus("文件已就绪，可以开始转换");
 }
 
@@ -65,7 +132,7 @@ function clearFile() {
   selectedFile = null;
   fileInput.value = "";
   fileChip.classList.add("is-hidden");
-  analyzeButton.disabled = true;
+  updateAnalyzeButton();
   setStatus("先选择一个 Demo 文件");
 }
 
@@ -103,6 +170,11 @@ async function analyze() {
   try {
     const response = await fetch("/api/analyze", { method: "POST", body: data });
     const payload = await response.json();
+    if (response.status === 401) {
+      setAuthState(true, false);
+      setAuthMessage("请先登录后再继续", true);
+      throw new Error("请先登录");
+    }
     if (!response.ok) throw new Error(payload.error || "转换失败，请重试");
     latestResult = payload;
     resultMap.textContent = mapLabel(payload.map);
@@ -117,7 +189,7 @@ async function analyze() {
   } catch (error) {
     setStatus(error.message || "转换失败，请重试", true);
   } finally {
-    analyzeButton.disabled = !selectedFile;
+    updateAnalyzeButton();
   }
 }
 
@@ -132,6 +204,7 @@ dropzone.addEventListener("keydown", (event) => {
 fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
 clearFileButton.addEventListener("click", clearFile);
 analyzeButton.addEventListener("click", analyze);
+authForm.addEventListener("submit", login);
 windowInput.addEventListener("input", () => updateRange(windowInput, windowValue));
 sampleInput.addEventListener("input", () => updateRange(sampleInput, sampleValue));
 textTab.addEventListener("click", () => showPreview("text"));
@@ -164,8 +237,15 @@ dropzone.addEventListener("drop", (event) => setFile(event.dataTransfer.files[0]
 
 updateRange(windowInput, windowValue);
 updateRange(sampleInput, sampleValue);
+checkSession();
 
 function mapLabel(name) {
-  const labels = { de_mirage: "Mirage", de_nuke: "Nuke" };
+  const labels = {
+    de_mirage: "Mirage",
+    de_nuke: "Nuke",
+    de_inferno: "Inferno",
+    de_ancient: "Ancient",
+    de_train: "Train",
+  };
   return labels[name] || name;
 }

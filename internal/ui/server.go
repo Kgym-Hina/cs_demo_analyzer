@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	jsonexport "github.com/Kgym-Hina/cs_demo_analyzer/internal/export/json"
 	textexport "github.com/Kgym-Hina/cs_demo_analyzer/internal/export/text"
@@ -39,21 +40,33 @@ type errorResponse struct {
 	Error string `json:"error"`
 }
 
-// Run starts the local browser UI and blocks until the process is stopped.
-func Run(output io.Writer) error {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+// Run starts the UI server and blocks until the process is stopped.
+func Run(output io.Writer, options Options) error {
+	listener, err := net.Listen("tcp", options.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("start UI listener: %w", err)
 	}
 
 	address := "http://" + listener.Addr().String()
-	server := &http.Server{Handler: newHandler()}
+	server := &http.Server{
+		Handler:           newHandler(options),
+		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       5 * time.Minute,
+		MaxHeaderBytes:    1 << 20,
+	}
 	serverErrors := make(chan error, 1)
 	go func() {
 		serverErrors <- server.Serve(listener)
 	}()
 	fmt.Fprintf(output, "CS2 Demo Analyzer UI: %s\n", address)
-	openBrowser(address)
+	if options.AuthEnabled {
+		fmt.Fprintln(output, "页面认证已启用")
+	} else {
+		fmt.Fprintln(output, "页面认证已关闭")
+	}
+	if options.OpenBrowser {
+		openBrowser(address)
+	}
 
 	err = <-serverErrors
 	if err == http.ErrServerClosed {
@@ -62,14 +75,25 @@ func Run(output io.Writer) error {
 	return fmt.Errorf("run UI server: %w", err)
 }
 
-func newHandler() http.Handler {
+func newHandler(options Options) http.Handler {
 	assets, err := fs.Sub(webAssets, "web")
 	if err != nil {
 		panic(fmt.Sprintf("load UI assets: %v", err))
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/analyze", handleAnalyze)
+	auth := newAuthManager(options)
+	mux.HandleFunc("/api/session", auth.handleSession)
+	mux.HandleFunc("/api/login", auth.handleLogin)
+	mux.HandleFunc("/api/logout", auth.handleLogout)
+	mux.Handle("/api/analyze", auth.require(http.HandlerFunc(handleAnalyze)))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeError(w, http.StatusMethodNotAllowed, "只支持 GET 请求")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return mux
 }

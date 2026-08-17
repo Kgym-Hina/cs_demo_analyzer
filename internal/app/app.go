@@ -13,11 +13,22 @@ import (
 )
 
 func Run(args []string, output io.Writer) error {
-	if len(args) == 1 && strings.EqualFold(args[0], "ui") {
-		return ui.Run(output)
+	if len(args) > 0 && strings.EqualFold(args[0], "ui") {
+		options, err := ui.ParseOptions(args[1:], output, ui.LocalMode)
+		if err != nil {
+			return err
+		}
+		return ui.Run(output, options)
+	}
+	if len(args) > 0 && strings.EqualFold(args[0], "serve") {
+		options, err := ui.ParseOptions(args[1:], output, ui.RemoteMode)
+		if err != nil {
+			return err
+		}
+		return ui.Run(output, options)
 	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: cs-analyzer <match.dem> | cs-analyzer ui")
+		return fmt.Errorf("usage: cs-analyzer <match.dem> | cs-analyzer ui [flags] | cs-analyzer serve [flags]")
 	}
 
 	inputPath := args[0]
